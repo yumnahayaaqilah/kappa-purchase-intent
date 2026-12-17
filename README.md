@@ -111,6 +111,30 @@ Full 7-month run, re-computed from the HDFS lake. Test period: 26 Feb to 30 Apr 
 | `evaluation/tune_validation.py`: optimizer and learning rate on the validation split | AdaGrad is stable from 0.1 to 2.0 (ROC-AUC 0.745 to 0.747); SGD drops from 0.744 to 0.720 as the learning rate grows; AdaGrad 0.5 is within 0.0003 of the best |
 | `evaluation/check_cart_logging.py`: daily carts vs purchases | Cart events are incomplete before 8 Nov 2019; behaviour analyses on carts use data from that date |
 
+## Daily batch job (Airflow)
+
+The DAG `daily_session_summary` summarises the scored sessions of one UTC day into one row of a
+PostgreSQL table.
+
+`check_source` → `load_summary` → `check_result`
+
+- **Idempotent:** the row of the day is deleted and inserted in one transaction, so a day can be rerun.
+- **Checked:** the number of sessions must equal `metrics_daily`, which the streaming pipeline counts separately.
+- **Retries:** a failed task is retried twice, one minute apart.
+
+A backfill of all 213 days gives 3,729,218 sessions, the same as `eval_log`, with no day that differs.
+
+```bash
+# PGPASSWORD must be set, see Setup
+psql -U postgres -c "CREATE DATABASE airflow_meta"
+psql -U postgres -d ecommerce_db -f airflow/daily_session_summary.sql
+cd airflow && docker compose up -d      # http://localhost:8080
+docker compose exec airflow airflow dags unpause daily_session_summary
+docker compose exec airflow airflow backfill create --dag-id daily_session_summary --from-date 2019-10-01 --to-date 2020-04-30
+```
+
+This is a local, single-container setup, not a production deployment.
+
 ## Power BI report
 
 A four-page report on the PostgreSQL serving layer, saved as a Power BI Project
