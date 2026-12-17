@@ -1,0 +1,19 @@
+# Airflow for local use: all components in one container. Not a production setup.
+services:
+  airflow:
+    image: apache/airflow:3.4.1
+    container_name: airflow
+    command: standalone
+    ports:
+      - "127.0.0.1:8080:8080"   # web UI, reachable from this computer only
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"   # no login page, local use only
+      # Airflow keeps its own run history here. The default SQLite file locks when many runs start at once.
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://postgres@host.docker.internal:5432/airflow_meta
+      PGPASSWORD: ${PGPASSWORD:?set PGPASSWORD first}   # read by the PostgreSQL driver for the line above
+      AIRFLOW_CONN_KAPPA_DB: >-
+        {"conn_type": "postgres", "host": "host.docker.internal", "port": 5432,
+        "schema": "ecommerce_db", "login": "postgres", "password": "${PGPASSWORD}"}
+    volumes:
+      - ./dags:/opt/airflow/dags
